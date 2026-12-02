@@ -58,6 +58,25 @@ class CheckerTests(unittest.TestCase):
             ["Return it unused and unopened."],
         )
 
+    def test_abbreviations_stay_with_the_claim(self):
+        answer = "Refunds are issued within 5-7 business days e.g. to your card."
+        claim, = check(POLICY, answer)["claims"]
+        self.assertEqual(claim["claim"], answer)
+        self.assertEqual(claim["verdict"], "SUPPORTED")
+        self.assertEqual(
+            split_claims("We ship to the U.S. only, i.e. domestic addresses. Returns are accepted."),
+            ["We ship to the U.S. only, i.e. domestic addresses.", "Returns are accepted."],
+        )
+
+    def test_negation_needs_three_shared_words(self):
+        claim, = check("Gift cards are non-refundable.", "Refundable.")["claims"]
+        self.assertEqual(claim["coverage"], 1.0)
+        self.assertEqual(claim["verdict"], "PARTIAL")
+
+    def test_fact_conflicts_need_three_shared_words(self):
+        claim, = check("Items cost $50.", "Items cost $60.")["claims"]
+        self.assertEqual(claim["verdict"], "PARTIAL")
+
     def test_extract_facts(self):
         self.assertEqual(
             extract_facts("Within 30 days, pay $50 and wait 5-7 business days."),

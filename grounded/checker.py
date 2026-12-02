@@ -10,16 +10,24 @@ import re
 SUPPORT_MIN = 0.7
 PARTIAL_MIN = 0.4
 CONTRADICT_MIN = 0.5
+CONTRADICT_SHARED_MIN = 3
 
 STOPWORDS = set("""
 a an and are as at be been but by can had has have i in is it its of or
 our that the their them they this to was were will with would your you'll
 """.split())
-SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n+")
+SENTENCE_BREAK = re.compile(
+    r"(?<=[.!?])(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bu\.s\.)[^\S\n]+|\n+",
+    re.IGNORECASE,
+)
+INLINE_ABBREVIATION = re.compile(r"\b(?:e\.g\.|i\.e\.)", re.IGNORECASE)
+COUNTRY_ABBREVIATION = re.compile(r"\bu\.s\.", re.IGNORECASE)
 CLAUSE_BREAK = re.compile(r";\s*|,\s+and\s+|,?\s+but\s+", re.IGNORECASE)
 WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)?")
 
 def tokens(text):
+    text = INLINE_ABBREVIATION.sub(" ", text)
+    text = COUNTRY_ABBREVIATION.sub("US", text)
     words = WORD.findall(text.lower().replace("’", "'"))
     normalized = set()
     for word in words:
@@ -147,20 +155,25 @@ def judge_claim(claim, reference_sentences, policy_vocabulary):
         None,
     )
     negation_differs = has_negation(claim) != has_negation(evidence)
-    missing_words = ", ".join(sorted(claim_tokens - tokens(evidence)))
+    evidence_tokens = tokens(evidence)
+    can_contradict = (
+        score >= CONTRADICT_MIN
+        and len(claim_tokens & evidence_tokens) >= CONTRADICT_SHARED_MIN
+    )
+    missing_words = ", ".join(sorted(claim_tokens - evidence_tokens))
     novel_words = ", ".join(sorted(vocabulary(claim) - policy_vocabulary))
 
-    if score >= CONTRADICT_MIN and conflict:
+    if can_contradict and conflict:
         value, alternatives = conflict
         verdict = "CONTRADICTED"
         reason = f"The claim says {value}, while the policy gives {' or '.join(alternatives)}."
-    elif score >= CONTRADICT_MIN and negation_differs:
+    elif can_contradict and negation_differs:
         verdict = "CONTRADICTED"
         reason = "Only one of the claim and the evidence contains a negation cue."
     elif score >= PARTIAL_MIN and novel_words:
         verdict = "PARTIAL"
         reason = f"The claim adds terms absent from the policy: {novel_words}."
-    elif score >= SUPPORT_MIN and not missing_facts:
+    elif score >= SUPPORT_MIN and not missing_facts and not negation_differs:
         verdict = "SUPPORTED"
         reason = "The evidence covers most claim terms and includes every extracted fact."
     elif score >= PARTIAL_MIN:
@@ -168,6 +181,8 @@ def judge_claim(claim, reference_sentences, policy_vocabulary):
         if missing_facts:
             values = ", ".join(value for _, value in missing_facts)
             reason = f"The best evidence lacks these claim facts: {values}."
+        elif negation_differs:
+            reason = "The evidence differs in negation, with too little overlap to call it a contradiction."
         else:
             reason = f"The best evidence misses these claim terms: {missing_words}."
     else:
