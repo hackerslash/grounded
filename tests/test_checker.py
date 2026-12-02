@@ -107,6 +107,14 @@ class CheckerTests(unittest.TestCase):
         self.assertNotEqual(check(policy, "Breakfast is not free.")["overall"], "CONTRADICTED")
         self.assertEqual(extract_facts("Check out by 11:00 a.m."), {"time": {"11:00"}})
 
+    def test_equivalent_clock_times_match(self):
+        reference = "Rooms must be vacated by 11am."
+        for time in ("11 a.m.", "11:00 AM.", "11am."):
+            with self.subTest(time=time):
+                claim, = check(reference, f"Rooms must be vacated by {time}")["claims"]
+                self.assertEqual(claim["verdict"], "SUPPORTED")
+                self.assertEqual(claim["coverage"], 1.0)
+
     def test_keep_paid_and_free_offers_separate(self):
         for answer in (
             "Standard shipping costs $8 for orders below $75.",

@@ -24,6 +24,8 @@ SENTENCE_BREAK = re.compile(
 INLINE_ABBREVIATION = re.compile(r"\b(?:e\.g\.|i\.e\.)", re.IGNORECASE)
 COUNTRY_ABBREVIATION = re.compile(r"\bu\.s\.", re.IGNORECASE)
 CLAUSE_BREAK = re.compile(r";\s*|,\s+and\s+|,?\s+but\s+", re.IGNORECASE)
+CLOCK = r"\b(?:0?[1-9]|1[0-2])(?::[0-5]\d)?[ \t]*[ap]\.?m\b\.?"
+CLOCK_TIME = re.compile(CLOCK, re.IGNORECASE)
 WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)?")
 
 GREETING = re.compile(
@@ -39,7 +41,15 @@ RETURN = re.compile(r"\breturn(?:ed)?\b", re.IGNORECASE)
 NON_REFUNDABLE = re.compile(r"\bnon-refundable\b", re.IGNORECASE)
 
 
+def clock_time(text):
+    text = text.lower().replace(".", "")
+    hour, _, minutes = text[:-2].strip().partition(":")
+    hour_24 = int(hour) % 12 + 12 * text.endswith("pm")
+    return f"{hour_24:02}:{minutes or '00'}"
+
+
 def tokens(text):
+    text = CLOCK_TIME.sub(lambda match: " clock" + clock_time(match[0]).replace(":", "") + " ", text)
     text = INLINE_ABBREVIATION.sub(" ", text)
     text = COUNTRY_ABBREVIATION.sub("US", text)
     words = WORD.findall(text.lower().replace("’", "'"))
@@ -113,7 +123,7 @@ FACT = re.compile(
     rf"(?P<money>\$\s*{QUANTITY}(?!\w)|\b{QUANTITY}\s+dollars?\b)"
     rf"|(?P<percentage>\b{QUANTITY}\s*(?:%|percent\b))"
     rf"|(?P<duration>\b{QUANTITY}\s+(?:business\s+)?(?:minutes?|hours?|days?|weeks?|months?|years?)\b)"
-    rf"|(?P<time>\b(?:0?[1-9]|1[0-2])(?::[0-5]\d)?[ \t]*[ap]\.?m\.?\b)"
+    rf"|(?P<time>{CLOCK})"
     rf"|(?P<number>\b{QUANTITY}\b)"
 )
 NEGATION = re.compile(
@@ -146,9 +156,7 @@ def extract_facts(text):
         if kind == "percentage":
             value = re.sub(r"\s*(?:percent|%)$", "%", value)
         if kind == "time":
-            hour, _, minutes = value.replace(".", "")[:-2].strip().partition(":")
-            meridiem = value.replace(".", "")[-2:]
-            value = f"{int(hour) % 12 + (12 if meridiem == 'pm' else 0):02}:{minutes or '00'}"
+            value = clock_time(value)
         if kind == "duration":
             amount, unit = value.split(" ", 1)
             value = f"{amount} {unit.rstrip('s')}s"
