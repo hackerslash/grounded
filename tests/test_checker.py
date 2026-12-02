@@ -81,6 +81,7 @@ class CheckerTests(unittest.TestCase):
         examples = (
             ("Sale items can be returned within 30 days of delivery.", "Sale items are final sale"),
             ("Gift cards can be returned within 30 days of delivery.", "Gift cards are non-refundable"),
+            ("Gift cards can be refunded.", "Gift cards are non-refundable"),
             ("Orders of $75 or more qualify for free express shipping.", "Express shipping costs $18"),
         )
         for answer, evidence in examples:

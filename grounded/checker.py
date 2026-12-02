@@ -37,7 +37,7 @@ GREETING = re.compile(
 FREE_PRICE = re.compile(r"(?<![\w-])free(?![\w-])", re.IGNORECASE)
 OFFER = re.compile(r"\bqualif(?:y|ies) for\s+", re.IGNORECASE)
 SUBJECT = re.compile(r"\b(?:can(?:not)?|is|are|must|may|costs?)\s+", re.IGNORECASE)
-RETURN = re.compile(r"\breturn(?:ed)?\b", re.IGNORECASE)
+REFUND_ACTION = re.compile(r"\b(?:return|refund)(?:ed)?\b", re.IGNORECASE)
 NON_REFUNDABLE = re.compile(r"\bnon-refundable\b", re.IGNORECASE)
 
 
@@ -190,9 +190,7 @@ def price_statement(text):
     return tokens(offer[:price.start()]), extract_facts(amount).get("money", set()), tokens(condition)
 
 
-def contradiction(claim, claim_tokens, claim_facts, evidence, evidence_tokens):
-    score = coverage(claim_tokens, evidence_tokens)
-    shared = claim_tokens & evidence_tokens
+def price_conflict(claim, evidence):
     subject, prices, condition = price_statement(claim)
     other_subject, other_prices, other_condition = price_statement(evidence)
     matching_scope = not (condition and other_condition) or condition == other_condition
@@ -202,16 +200,24 @@ def contradiction(claim, claim_tokens, claim_facts, evidence, evidence_tokens):
                 f"The claim gives a price of {' or '.join(sorted(prices))}, "
                 f"while the policy gives {' or '.join(sorted(other_prices))}."
             )
+    return None
+
+
+def fact_conflict(claim, claim_facts, evidence):
+    claim_context = vocabulary(claim) - {"within", "from"}
+    evidence_context = vocabulary(evidence) - {"within", "from"}
+    if not (claim_context <= evidence_context or evidence_context <= claim_context):
+        return None
+
     evidence_facts = extract_facts(evidence)
-    if score >= CONTRADICT_MIN and len(shared) >= CONTRADICT_SHARED_MIN:
-        timing_words = {"within", "from"}
-        claim_context = vocabulary(claim) - timing_words
-        evidence_context = vocabulary(evidence) - timing_words
-        if not (claim_context - evidence_context and evidence_context - claim_context):
-            for kind, value in missing_facts(claim_facts, evidence_facts):
-                if kind in evidence_facts:
-                    alternatives = " or ".join(sorted(evidence_facts[kind]))
-                    return score, f"The claim says {value}, while the policy gives {alternatives}."
+    for kind, value in missing_facts(claim_facts, evidence_facts):
+        if kind in evidence_facts:
+            alternatives = " or ".join(sorted(evidence_facts[kind]))
+            return f"The claim says {value}, while the policy gives {alternatives}."
+    return None
+
+
+def eligibility_conflict(claim, evidence, claim_tokens, evidence_tokens, strong_match, claim_facts):
     if has_negation(claim) == has_negation(evidence):
         return None
 
@@ -219,9 +225,9 @@ def contradiction(claim, claim_tokens, claim_facts, evidence, evidence_tokens):
     core = re.split(r"\s+within\s+", claim, maxsplit=1, flags=re.IGNORECASE)[0]
     core_tokens = tokens(NEGATION.sub("", core))
     restriction = evidence_tokens
-    if RETURN.search(core) and NON_REFUNDABLE.search(evidence):
-        restriction = tokens(NON_REFUNDABLE.sub("returned", evidence))
-    overlap = core_tokens & restriction
+    # A refund restriction can conflict with a return offer for the same subject.
+    if (action := REFUND_ACTION.search(core)) and NON_REFUNDABLE.search(evidence):
+        restriction = tokens(NON_REFUNDABLE.sub(action[0], evidence))
     core_score = coverage(core_tokens, restriction)
     subjects = [SUBJECT.split(text, maxsplit=1) for text in (core, evidence)]
     same_subject = all(len(parts) == 2 for parts in subjects) and (
@@ -230,14 +236,26 @@ def contradiction(claim, claim_tokens, claim_facts, evidence, evidence_tokens):
     condition = re.split(r"\b(?:once|unless|if|before|after|within)\b", evidence, maxsplit=1, flags=re.IGNORECASE)
     if len(condition) == 2 and not tokens(condition[1]) <= claim_tokens:
         return None
-    if same_subject and core_score == 1 and len(overlap) >= SHORT_CONTRADICT_MIN:
-        return max(score, core_score), "The policy states the opposite for the same subject."
-    if score >= CONTRADICT_MIN and len(shared) >= CONTRADICT_SHARED_MIN:
-        if evidence_tokens - claim_tokens <= tokens("not no cannot never non final"):
-            return score, "Only one of the claim and the evidence contains a negation cue."
-        if core == claim and same_subject and not claim_facts:
-            return score, "Only one of the claim and the evidence contains a negation cue."
+    if same_subject and core_score == 1 and len(core_tokens) >= SHORT_CONTRADICT_MIN:
+        return core_score, "The policy states the opposite for the same subject."
+    if strong_match and (
+        evidence_tokens - claim_tokens <= tokens("not no cannot never non final")
+        or (core == claim and same_subject and not claim_facts)
+    ):
+        return coverage(claim_tokens, evidence_tokens), "Only one of the claim and the evidence contains a negation cue."
     return None
+
+
+def contradiction(claim, claim_tokens, claim_facts, evidence, evidence_tokens):
+    if conflict := price_conflict(claim, evidence):
+        return conflict
+
+    score = coverage(claim_tokens, evidence_tokens)
+    strong_match = score >= CONTRADICT_MIN and len(claim_tokens & evidence_tokens) >= CONTRADICT_SHARED_MIN
+    if strong_match and (reason := fact_conflict(claim, claim_facts, evidence)):
+        return score, reason
+
+    return eligibility_conflict(claim, evidence, claim_tokens, evidence_tokens, strong_match, claim_facts)
 
 
 def judge_claim(claim, reference_sentences, policy_vocabulary):
