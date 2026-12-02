@@ -1,15 +1,20 @@
-# Grounded or not
+# 🔎 Grounded or not
+
+[![CI](https://github.com/hackerslash/grounded/actions/workflows/ci.yml/badge.svg)](https://github.com/hackerslash/grounded/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+![Held-out](https://img.shields.io/badge/held--out-6%2F8-yellow)
 
 A support assistant answers customers from a policy document and sometimes adds things the policy never says. Grounded checks each claim in an answer against the policy and says whether it is supported, partly supported, contradicted, or unsupported. Every verdict comes with the policy sentence behind it and a plain-English reason.
 
 It is deterministic, offline, and standard-library Python (3.10+). No API keys, nothing to install.
 
-## Run it
+## ▶️ Run it
 
 ```sh
-python -m unittest -v          # 25 tests
-python -m grounded.score       # accuracy on development and held-out cases
-python -m grounded --ref cases/policy.txt --answer "Refunds go back to your original payment method within 5-7 business days. Sale items can be returned within 30 days of delivery, and express shipping is free."
+python3 -m unittest -v          # 25 tests
+python3 -m grounded.score       # accuracy on development and held-out cases
+python3 -m grounded --ref cases/policy.txt --answer "Refunds go back to your original payment method within 5-7 business days. Sale items can be returned within 30 days of delivery, and express shipping is free."
 ```
 
 ```text
@@ -27,7 +32,7 @@ Overall: CONTRADICTED   Missing: none
 
 Options: `--answer-file` reads the answer from a file, `--require "30 days"` (repeatable) flags facts the answer left out, and `--json` prints machine-readable output. The exit status is `0` only when the overall verdict is `SUPPORTED`, so the checker can gate a pipeline.
 
-## How it works
+## ⚙️ How it works
 
 All logic is in [`grounded/checker.py`](grounded/checker.py).
 
@@ -49,7 +54,7 @@ All logic is in [`grounded/checker.py`](grounded/checker.py).
 
 The overall verdict is `CONTRADICTED` if any claim is contradicted. Otherwise it is `SUPPORTED` if all claims are supported, `MIXED` if some are, `PARTIAL` if none are supported but some are partial, and `UNSUPPORTED` if none of the claims match the policy.
 
-## How I checked it
+## ✅ How I checked it
 
 - **27 development cases** ([`cases/cases.json`](cases/cases.json)) against a 493-word retail policy ([`cases/policy.txt`](cases/policy.txt)) that covers returns, shipping, cancellations, warranty, payments, and accounts. They span supported, unsupported, in-between, contradicted numbers and negations, off-topic answers, missing required facts, and an empty answer. The tests check every claim verdict, not just the overall one.
 - **8 held-out cases** ([`cases/held_out.json`](cases/held_out.json)), labelled before the first scoring run and not changed since, to measure what the rules were not tuned on.
@@ -63,7 +68,7 @@ The overall verdict is `CONTRADICTED` if any claim is contradicted. Otherwise it
 
 The two held-out misses: an invented London pickup option scored `PARTIAL` because it shares ordinary order words with the policy, and "Accidental damage is covered by the warranty" scored `SUPPORTED` because the checker does not understand "excludes". The perfect development score reflects tuning; the held-out score is the honest one.
 
-## Where it gets it wrong
+## ⚠️ Where it gets it wrong
 
 - **Synonyms and paraphrase.** The checker does not know "discounted" means "sale", so "Discounted items can be returned within 30 days" comes back `SUPPORTED`. "A month" does not match "30 days", and number words stop at twelve.
 - **Meaning words** such as "excludes", "only", and "except" are invisible to it.
@@ -72,14 +77,14 @@ The two held-out misses: an invented London pickup option scored `PARTIAL` becau
 - **Hand-tuned rules.** The thresholds and the small alias list ("need" means "required") were tuned on the retail and hotel policies only.
 - **Scope of negation.** A restriction can be applied to the wrong clause. A "non-refundable" item is treated as not returnable, which is too strict for exchange-only returns.
 
-## One thing I'd change
+## 🔁 One thing I'd change
 
 I'd use a small local natural language inference model to decide whether the evidence supports or contradicts each claim, and keep the fact, price, and negation checks as hard rules on top. The model would handle paraphrase, and the rules would keep a 30-versus-60-day difference visible even when the sentences look alike.
 
-## How I used Codex
+## 🤖 How I used Codex
 
 I gave Codex the exercise brief and my proposed rules, reviewed its plan, and had it build the checker, tests, and README. I then ran a build–review loop: a separate reviewer agent tested the checker with its own answers on new policies and reported failures, such as invented details passing as supported, false contradictions, and rules that only worked on the sample policy. I passed each report back to Codex to fix and add as regression tests, and repeated until the reviewer found no blocking issues. I also had it add a held-out set to measure what the rules weren't tuned on.
 
-## Where I stopped
+## 🏁 Where I stopped
 
-I stopped after checking the CLI, adding regressions for the manual examples, and scoring the held-out cases. The work took place in an initial build and a follow-up after manual testing.
+Finished: the CLI works, every reviewer-reported failure has a regression test, and the held-out cases are scored. The two held-out misses and the limits above are left open on purpose.
