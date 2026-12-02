@@ -78,7 +78,7 @@ I'd use a small local natural language inference model to decide whether the evi
 
 ## How I used Codex
 
-I gave Codex the exercise brief and my proposed rules, reviewed its plan, and asked it to implement the checker with a longer policy and more cases. Codex wrote the implementation, tests, and README. I tried my own answers, found cases where it accepted invented details or reported false contradictions, and asked Codex to turn those examples into regressions and add a separate held-out evaluation.
+I gave Codex the exercise brief and my proposed rules, reviewed its plan, and had it build the checker, tests, and README. I then ran a build–review loop: a separate reviewer agent tested the checker with its own answers on new policies and reported failures, such as invented details passing as supported, false contradictions, and rules that only worked on the sample policy. I passed each report back to Codex to fix and add as regression tests, and repeated until the reviewer found no blocking issues. I also had it add a held-out set to measure what the rules weren't tuned on.
 
 ## Where I stopped
 
