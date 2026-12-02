@@ -137,6 +137,7 @@ class CheckerTests(unittest.TestCase):
             ["express shipping costs $18 per order.", "Hello Kitty backpacks are free."],
         )
         self.assertEqual(result["overall"], "MIXED")
+        self.assertEqual(split_claims("Our tracking email says hello!"), ["Our tracking email says hello!"])
 
     def test_cli_json(self):
         for case_id, expected_status in (("supported", 0), ("in_between", 1)):
