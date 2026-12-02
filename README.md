@@ -10,6 +10,7 @@ Use Python 3.10+ from the repository root. The checker uses the standard library
 
 ```sh
 python -m unittest -v
+python -m grounded.score
 python -m grounded --ref cases/policy.txt --answer "You can return items within 30 days of delivery."
 python -m grounded --ref cases/policy.txt --answer "Sure, you can return it." --require "30 days" --require receipt --json
 ```
@@ -27,23 +28,23 @@ Use `--answer-file` to read an answer from a UTF-8 file. The CLI exits with stat
 
 ## How it works
 
-1. Split the answer on sentence boundaries and at qualifying clause joiners. Split the policy into sentences and bullet lines.
+1. Split the answer into claims, skip common greetings, and preserve abbreviations such as `e.g.`, `i.e.`, and `U.S.`. Split the policy into sentences and bullet lines.
 2. Lowercase and tokenize both texts, drop common words, and apply light suffix stemming.
 3. For each claim, find the policy sentence that covers the highest fraction of its unique tokens. Break ties by policy order.
 4. Extract numbers, monetary amounts, percentages, durations, and negation cues from the claim and its evidence.
-5. Apply the rules below in order using unrounded coverage. Any contradiction makes the overall result `CONTRADICTED`. Otherwise, all supported claims give `SUPPORTED`, some give `MIXED`, and zero give `UNSUPPORTED`.
+5. Apply the rules below in order using unrounded coverage. Any contradiction gives `CONTRADICTED`. All supported claims give `SUPPORTED`, a mix with at least one supported claim gives `MIXED`, and partial claims without a supported claim give `PARTIAL`. All unsupported claims or no claims give `UNSUPPORTED`.
 6. For each required phrase, check whether every normalized token appears somewhere in the answer.
 
 | Verdict | Rule |
 | --- | --- |
-| `CONTRADICTED` | Coverage ≥ 0.50 and a claim value conflicts with a policy value of the same kind. A negation mismatch also triggers contradiction at this threshold. |
-| `SUPPORTED` | Coverage ≥ 0.70 and all extracted claim facts appear in the evidence. |
-| `PARTIAL` | Coverage is at least 0.40 and below 0.70, or coverage is at least 0.70 and a claim fact is missing. |
+| `CONTRADICTED` | Coverage ≥ 0.50, at least three shared normalized terms, and either a conflicting fact or a negation mismatch. Named standard and express shipping offers normalize “free” to a cost of `$0`. |
+| `SUPPORTED` | Coverage ≥ 0.70, every extracted fact appears in the evidence, negation agrees, and every normalized content term appears somewhere in the policy. |
+| `PARTIAL` | Coverage ≥ 0.40 and one or more support conditions fail. New content terms, such as “instant” or “PayPal,” appear in the reason. Quantities are handled separately by fact extraction. |
 | `UNSUPPORTED` | Coverage < 0.40. |
 
 ## Cases
 
-The 27 cases use a 493-word policy covering returns, shipping, order changes, warranties, payments, and account support. The verdicts below come from running the checker against the policy.
+The 27 development cases use a 493-word policy covering returns, shipping, order changes, warranties, payments, and account support. The verdicts below come from running the checker against the policy.
 
 | Case | Answer excerpt | Expected overall | Actual overall |
 | --- | --- | --- | --- |
@@ -71,23 +72,32 @@ The 27 cases use a 493-word policy covering returns, shipping, order changes, wa
 | `password_reset_error` | Password reset links expire after 45 minutes. | CONTRADICTED | CONTRADICTED |
 | `support_response` | Support replies within 2 business days. Call our… | MIXED | MIXED |
 | `support_response_and_wrong_discount` | Support replies within 2 business days. The welcome… | CONTRADICTED | CONTRADICTED |
-| `unverified_signature_fee` | The carrier may require a signature for deliveries… | UNSUPPORTED | UNSUPPORTED |
+| `unverified_signature_fee` | The carrier may require a signature for deliveries… | PARTIAL | PARTIAL |
 | `compound_answer` | Password reset links expire after 30 minutes; support… | SUPPORTED | SUPPORTED |
 | `empty_answer` | (blank) | UNSUPPORTED | UNSUPPORTED |
 
 ## How I checked my work
 
-The suite checks exact claim verdicts and missing phrases for every case, plus splitting, fact extraction, negation, evidence ties, rounding, and CLI JSON and exit statuses. Four expected failures capture paraphrases, synonyms, multi-sentence evidence, and a reversal of who pays return shipping.
+The suite checks exact claim verdicts and missing phrases for the development cases, plus splitting, fact extraction, negation, evidence ties, rounding, and CLI JSON and exit statuses. It also covers the six issues found by manually trying new answers. Four expected failures capture paraphrases, synonyms, multi-sentence evidence, and a reversal of who pays return shipping.
 
 In `in_between`, the refund claim is `SUPPORTED`. The shipping claim is `PARTIAL` at 0.50 coverage because the checker recognizes shared words but misses the reversal of who pays. The observed overall verdict is `MIXED`.
+
+The eight held-out answers were labelled against the policy after the checker rules were fixed and before scoring. The scorer reports them separately and compares both case verdicts and claim verdicts.
+
+| Set | Exact cases | Contradicted precision / recall | Unsupported precision / recall |
+| --- | --- | --- | --- |
+| Development | 27/27 | 11/11 · 11/11 | 5/5 · 5/5 |
+| Held-out | 6/8 | 2/2 · 2/3 | 1/1 · 1/2 |
+
+On the held-out cases, the London pickup claim was marked `PARTIAL` from overlap with ordinary order terms. The accidental-damage claim was marked `SUPPORTED` because the checker missed the meaning of “excludes.”
 
 ## Where it gets it wrong
 
 - Paraphrases and synonyms can hide support or contradiction, as with “discounted” versus “sale.”
 - Support split over multiple sentences can be missed because the checker picks one.
 - Number words are limited to one through twelve. “A month” has no numeric match, and “two weeks” is not converted to “14 days.”
-- Fixed thresholds have been exercised on one policy. Common wording can push unrelated or incomplete evidence above a threshold.
-- Simple sentence splitting can break abbreviations such as “e.g.” and “U.S.”
+- Fixed thresholds have been exercised on one policy. Familiar words can be rearranged into an invented claim and pass the vocabulary check.
+- The splitter has a short abbreviation list. Splitting an unfamiliar abbreviation can create tiny fragments that overlap strongly with unrelated policy text. A contradiction now requires at least three shared terms.
 - Negation anywhere in the evidence sentence can trigger contradiction, including negation that applies to a different clause.
 
 ## One thing I'd change
@@ -96,8 +106,8 @@ I’d use a small local natural language inference model to match claims to evid
 
 ## How I used Codex
 
-<!-- Author notes go here. -->
+I gave Codex the exercise brief and my proposed rules, reviewed its plan, and asked it to implement the checker with a longer policy and more cases. Codex wrote the implementation, tests, and README. I tried my own answers, found cases where it accepted invented details or reported false contradictions, and asked Codex to turn those examples into regressions and add a separate held-out evaluation.
 
 ## Where I stopped / time spent
 
-I stopped after verifying the CLI and tests against the extended policy. The commit timestamps span about four minutes from the first code commit through the README.
+I stopped after checking the CLI, adding regressions for the manual examples, and scoring the held-out cases. The work took place in an initial build and a follow-up after manual testing.
