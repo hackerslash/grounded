@@ -1,7 +1,7 @@
 """Split the answer into claims and the reference into evidence sentences.
 Normalize words and score each sentence by how much of the claim it covers.
-Use the strongest sentence for each claim, breaking ties by reference order.
-Compare extracted facts and negation before applying coverage thresholds.
+Check relevant sentences for contradictions before selecting support.
+Use the strongest evidence and break ties by reference order.
 Keep the original wording available for evidence and explanations.
 """
 
@@ -11,13 +11,14 @@ SUPPORT_MIN = 0.7
 PARTIAL_MIN = 0.4
 CONTRADICT_MIN = 0.5
 CONTRADICT_SHARED_MIN = 3
+SHORT_CONTRADICT_MIN = 2
 
 STOPWORDS = set("""
 a an and are as at be been but by can had has have i in is it its of or
 our that the their them they this to was were will with would your you'll
 """.split())
 SENTENCE_BREAK = re.compile(
-    r"(?<=[.!?])(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bu\.s\.)[^\S\n]+|\n+",
+    r"(?<=[.!?])(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bu\.s\.)(?<![ap]\.m\.)[^\S\n]+|\n+",
     re.IGNORECASE,
 )
 INLINE_ABBREVIATION = re.compile(r"\b(?:e\.g\.|i\.e\.)", re.IGNORECASE)
@@ -31,22 +32,14 @@ GREETING = re.compile(
     r"(?:[.!?]+$|,\s*|$)",
     re.IGNORECASE,
 )
-FREE_SHIPPING = re.compile(
-    r"\b(?:(?P<service>standard|express) shipping is free"
-    r"|free (?P<offer>standard|express) shipping)\b",
-    re.IGNORECASE,
-)
-
-
-def normalize_shipping_price(text, price):
-    return FREE_SHIPPING.sub(
-        lambda match: f"{match['service'] or match['offer']} shipping costs {price}",
-        text,
-    )
+FREE_PRICE = re.compile(r"(?<![\w-])free(?![\w-])", re.IGNORECASE)
+OFFER = re.compile(r"\bqualif(?:y|ies) for\s+", re.IGNORECASE)
+SUBJECT = re.compile(r"\b(?:can(?:not)?|is|are|must|may|costs?)\s+", re.IGNORECASE)
+RETURN = re.compile(r"\breturn(?:ed)?\b", re.IGNORECASE)
+NON_REFUNDABLE = re.compile(r"\bnon-refundable\b", re.IGNORECASE)
 
 
 def tokens(text):
-    text = normalize_shipping_price(text, "")
     text = INLINE_ABBREVIATION.sub(" ", text)
     text = COUNTRY_ABBREVIATION.sub("US", text)
     words = WORD.findall(text.lower().replace("’", "'"))
@@ -120,6 +113,7 @@ FACT = re.compile(
     rf"(?P<money>\$\s*{QUANTITY}(?!\w)|\b{QUANTITY}\s+dollars?\b)"
     rf"|(?P<percentage>\b{QUANTITY}\s*(?:%|percent\b))"
     rf"|(?P<duration>\b{QUANTITY}\s+(?:business\s+)?(?:minutes?|hours?|days?|weeks?|months?|years?)\b)"
+    rf"|(?P<time>\b(?:0?[1-9]|1[0-2])(?::[0-5]\d)?[ \t]*[ap]\.?m\.?\b)"
     rf"|(?P<number>\b{QUANTITY}\b)"
 )
 NEGATION = re.compile(
@@ -142,7 +136,7 @@ def vocabulary(text):
 
 
 def extract_facts(text):
-    text = normalize_numbers(normalize_shipping_price(text, "$0"))
+    text = normalize_numbers(text)
     facts = {}
     for match in FACT.finditer(text):
         kind = match.lastgroup
@@ -151,6 +145,10 @@ def extract_facts(text):
             value = "$" + re.sub(r"\$|\s+dollars?$", "", value).strip()
         if kind == "percentage":
             value = re.sub(r"\s*(?:percent|%)$", "%", value)
+        if kind == "time":
+            hour, _, minutes = value.replace(".", "")[:-2].strip().partition(":")
+            meridiem = value.replace(".", "")[-2:]
+            value = f"{int(hour) % 12 + (12 if meridiem == 'pm' else 0):02}:{minutes or '00'}"
         if kind == "duration":
             amount, unit = value.split(" ", 1)
             value = f"{amount} {unit.rstrip('s')}s"
@@ -162,46 +160,105 @@ def has_negation(text):
     return bool(NEGATION.search(text.lower().replace("’", "'")))
 
 
-def judge_claim(claim, reference_sentences, policy_vocabulary):
-    claim_tokens = tokens(claim)
-    evidence, score = best_evidence(claim_tokens, reference_sentences)
-    claim_facts = extract_facts(claim)
-    evidence_facts = extract_facts(evidence)
-    missing_facts = [
+def missing_facts(claim_facts, evidence_facts):
+    return [
         (kind, value)
         for kind in sorted(claim_facts)
         for value in sorted(claim_facts[kind] - evidence_facts.get(kind, set()))
     ]
-    conflict = next(
-        ((value, sorted(evidence_facts[kind])) for kind, value in missing_facts if kind in evidence_facts),
-        None,
+
+
+def price_statement(text):
+    head, offer = "", text
+    if match := OFFER.search(text):
+        head, offer = text[:match.start()], text[match.end():]
+    if (free := FREE_PRICE.search(offer)) and not has_negation(offer[:free.start()]):
+        item, _, condition = FREE_PRICE.sub("", offer, count=1).partition(" for ")
+        return tokens(item), {"$0"}, tokens(head or condition)
+    price = re.search(r"\bcosts?\s+|\bis\s+(?=\$)|\bare\s+(?=\$)", offer, re.IGNORECASE)
+    if not price:
+        return set(), set(), set()
+    amount, _, condition = offer[price.end():].partition(" for ")
+    return tokens(offer[:price.start()]), extract_facts(amount).get("money", set()), tokens(condition)
+
+
+def contradiction(claim, claim_tokens, claim_facts, evidence, evidence_tokens):
+    score = coverage(claim_tokens, evidence_tokens)
+    shared = claim_tokens & evidence_tokens
+    subject, prices, condition = price_statement(claim)
+    other_subject, other_prices, other_condition = price_statement(evidence)
+    matching_scope = not (condition and other_condition) or condition == other_condition
+    if subject and subject == other_subject and matching_scope and prices and other_prices:
+        if prices.isdisjoint(other_prices):
+            return 1.0, (
+                f"The claim gives a price of {' or '.join(sorted(prices))}, "
+                f"while the policy gives {' or '.join(sorted(other_prices))}."
+            )
+    evidence_facts = extract_facts(evidence)
+    if score >= CONTRADICT_MIN and len(shared) >= CONTRADICT_SHARED_MIN:
+        timing_words = {"within", "from"}
+        claim_context = vocabulary(claim) - timing_words
+        evidence_context = vocabulary(evidence) - timing_words
+        if not (claim_context - evidence_context and evidence_context - claim_context):
+            for kind, value in missing_facts(claim_facts, evidence_facts):
+                if kind in evidence_facts:
+                    alternatives = " or ".join(sorted(evidence_facts[kind]))
+                    return score, f"The claim says {value}, while the policy gives {alternatives}."
+    if has_negation(claim) == has_negation(evidence):
+        return None
+
+    # Check the eligibility statement independently of the attached time window.
+    core = re.split(r"\s+within\s+", claim, maxsplit=1, flags=re.IGNORECASE)[0]
+    core_tokens = tokens(NEGATION.sub("", core))
+    restriction = evidence_tokens
+    if RETURN.search(core) and NON_REFUNDABLE.search(evidence):
+        restriction = tokens(NON_REFUNDABLE.sub("returned", evidence))
+    overlap = core_tokens & restriction
+    core_score = coverage(core_tokens, restriction)
+    subjects = [SUBJECT.split(text, maxsplit=1) for text in (core, evidence)]
+    same_subject = all(len(parts) == 2 for parts in subjects) and (
+        tokens(subjects[0][0]) == tokens(subjects[1][0])
     )
+    condition = re.split(r"\b(?:once|unless|if|before|after|within)\b", evidence, maxsplit=1, flags=re.IGNORECASE)
+    if len(condition) == 2 and not tokens(condition[1]) <= claim_tokens:
+        return None
+    if same_subject and core_score == 1 and len(overlap) >= SHORT_CONTRADICT_MIN:
+        return max(score, core_score), "The policy states the opposite for the same subject."
+    if score >= CONTRADICT_MIN and len(shared) >= CONTRADICT_SHARED_MIN:
+        if evidence_tokens - claim_tokens <= tokens("not no cannot never non final"):
+            return score, "Only one of the claim and the evidence contains a negation cue."
+        if core == claim and same_subject and not claim_facts:
+            return score, "Only one of the claim and the evidence contains a negation cue."
+    return None
+
+
+def judge_claim(claim, reference_sentences, policy_vocabulary):
+    claim_tokens = tokens(claim)
+    evidence, score = best_evidence(claim_tokens, reference_sentences)
+    claim_facts = extract_facts(claim)
+    conflicts = [
+        (match[0], sentence, match[1])
+        for sentence, words in reference_sentences
+        if (match := contradiction(claim, claim_tokens, claim_facts, sentence, words))
+    ]
+    absent_facts = missing_facts(claim_facts, extract_facts(evidence))
     negation_differs = has_negation(claim) != has_negation(evidence)
-    evidence_tokens = tokens(evidence)
-    can_contradict = (
-        score >= CONTRADICT_MIN
-        and len(claim_tokens & evidence_tokens) >= CONTRADICT_SHARED_MIN
-    )
-    missing_words = ", ".join(sorted(claim_tokens - evidence_tokens))
+    missing_words = ", ".join(sorted(claim_tokens - tokens(evidence)))
     novel_words = ", ".join(sorted(vocabulary(claim) - policy_vocabulary))
 
-    if can_contradict and conflict:
-        value, alternatives = conflict
+    if conflicts:
+        score, evidence, reason = max(conflicts, key=lambda match: match[0])
         verdict = "CONTRADICTED"
-        reason = f"The claim says {value}, while the policy gives {' or '.join(alternatives)}."
-    elif can_contradict and negation_differs:
-        verdict = "CONTRADICTED"
-        reason = "Only one of the claim and the evidence contains a negation cue."
     elif score >= PARTIAL_MIN and novel_words:
         verdict = "PARTIAL"
         reason = f"The claim adds terms absent from the policy: {novel_words}."
-    elif score >= SUPPORT_MIN and not missing_facts and not negation_differs:
+    elif score >= SUPPORT_MIN and not absent_facts and not negation_differs:
         verdict = "SUPPORTED"
         reason = "The evidence covers most claim terms and includes every extracted fact."
     elif score >= PARTIAL_MIN:
         verdict = "PARTIAL"
-        if missing_facts:
-            values = ", ".join(value for _, value in missing_facts)
+        if absent_facts:
+            values = ", ".join(value for _, value in absent_facts)
             reason = f"The best evidence lacks these claim facts: {values}."
         elif negation_differs:
             reason = "The evidence differs in negation, with too little overlap to call it a contradiction."

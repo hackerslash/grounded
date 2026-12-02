@@ -74,8 +74,46 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(claim["verdict"], "PARTIAL")
 
     def test_fact_conflicts_need_three_shared_words(self):
-        claim, = check("Items cost $50.", "Items cost $60.")["claims"]
+        claim, = check("Items weigh 50.", "Items weigh 60.")["claims"]
         self.assertEqual(claim["verdict"], "PARTIAL")
+
+    def test_lower_coverage_restrictions_override_general_support(self):
+        examples = (
+            ("Sale items can be returned within 30 days of delivery.", "Sale items are final sale"),
+            ("Gift cards can be returned within 30 days of delivery.", "Gift cards are non-refundable"),
+            ("Orders of $75 or more qualify for free express shipping.", "Express shipping costs $18"),
+        )
+        for answer, evidence in examples:
+            with self.subTest(answer=answer):
+                result = check(POLICY, answer)
+                self.assertEqual(result["overall"], "CONTRADICTED")
+                self.assertTrue(result["claims"][0]["evidence"].startswith(evidence))
+
+    def test_hotel_policy(self):
+        policy = (
+            "Rooms must be vacated by 11am. Pets are not allowed. "
+            "Breakfast costs $15 per person. Late checkout costs $30."
+        )
+        examples = (
+            ("Pets are allowed.", "Pets are not allowed."),
+            ("Breakfast is free.", "Breakfast costs $15 per person."),
+            ("Rooms must be vacated by 2pm.", "Rooms must be vacated by 11am."),
+        )
+        for answer, evidence in examples:
+            with self.subTest(answer=answer):
+                claim, = check(policy, answer)["claims"]
+                self.assertEqual(claim["verdict"], "CONTRADICTED")
+                self.assertEqual(claim["evidence"], evidence)
+        self.assertNotEqual(check(policy, "Breakfast is not free.")["overall"], "CONTRADICTED")
+        self.assertEqual(extract_facts("Check out by 11:00 a.m."), {"time": {"11:00"}})
+
+    def test_keep_paid_and_free_offers_separate(self):
+        for answer in (
+            "Standard shipping costs $8 for orders below $75.",
+            "Orders of $75 or more qualify for free standard shipping.",
+        ):
+            with self.subTest(answer=answer):
+                self.assertEqual(check(POLICY, answer)["overall"], "SUPPORTED")
 
     def test_extract_facts(self):
         self.assertEqual(
