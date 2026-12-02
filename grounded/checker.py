@@ -25,7 +25,22 @@ COUNTRY_ABBREVIATION = re.compile(r"\bu\.s\.", re.IGNORECASE)
 CLAUSE_BREAK = re.compile(r";\s*|,\s+and\s+|,?\s+but\s+", re.IGNORECASE)
 WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)?")
 
+FREE_SHIPPING = re.compile(
+    r"\b(?:(?P<service>standard|express) shipping is free"
+    r"|free (?P<offer>standard|express) shipping)\b",
+    re.IGNORECASE,
+)
+
+
+def normalize_shipping_price(text, price):
+    return FREE_SHIPPING.sub(
+        lambda match: f"{match['service'] or match['offer']} shipping costs {price}",
+        text,
+    )
+
+
 def tokens(text):
+    text = normalize_shipping_price(text, "")
     text = INLINE_ABBREVIATION.sub(" ", text)
     text = COUNTRY_ABBREVIATION.sub("US", text)
     words = WORD.findall(text.lower().replace("’", "'"))
@@ -120,7 +135,7 @@ def vocabulary(text):
 
 
 def extract_facts(text):
-    text = normalize_numbers(text)
+    text = normalize_numbers(normalize_shipping_price(text, "$0"))
     facts = {}
     for match in FACT.finditer(text):
         kind = match.lastgroup

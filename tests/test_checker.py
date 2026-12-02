@@ -87,6 +87,15 @@ class CheckerTests(unittest.TestCase):
             {"money": {"$5"}, "percentage": {"10%"}},
         )
 
+    def test_free_express_shipping_conflicts_with_its_price(self):
+        result = check(POLICY, "Express shipping is free.")
+        self.assertEqual(result["overall"], "CONTRADICTED")
+        claim, = result["claims"]
+        self.assertEqual(claim["evidence"], "Express shipping costs $18 per order.")
+        self.assertIn("$0", claim["reason"])
+        self.assertIn("$18", claim["reason"])
+        self.assertEqual(check(POLICY, "Express shipping costs $18 per order.")["overall"], "SUPPORTED")
+
     def test_has_negation(self):
         for text in ("cannot be returned", "non-refundable", "It can’t be cancelled.", "final sale"):
             with self.subTest(text=text):
