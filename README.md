@@ -93,7 +93,7 @@ On the held-out cases, the London pickup claim was marked `PARTIAL` from overlap
 
 ## Where it gets it wrong
 
-- Paraphrases and synonyms can hide support or contradiction, as with “discounted” versus “sale.” The checker can accept “Discounted items can be returned” based on the general returns rule because it misses the final-sale restriction. The vocabulary check has a few explicit aliases, including “need” for “required” and “go back to” for “return to.”
+- Paraphrases and synonyms can hide support or contradiction, as with “discounted” versus “sale.” “Discounted items can be returned” comes back `PARTIAL` against the general returns rule because the checker misses the final-sale restriction. The vocabulary check has a few explicit aliases, including “need” for “required” and “go back to” for “return to.”
 - Support split over multiple sentences can be missed because the checker picks one.
 - Number words are limited to one through twelve. “A month” has no numeric match, and “two weeks” is not converted to “14 days.”
 - The thresholds were exercised on the retail and hotel policies. Familiar words can be rearranged into an invented claim and pass the vocabulary check.
