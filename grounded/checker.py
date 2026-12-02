@@ -89,7 +89,7 @@ QUANTITY = rf"{AMOUNT}(?:\s*[-–]\s*{AMOUNT})?"
 FACT = re.compile(
     rf"(?P<money>\$\s*{QUANTITY}(?!\w)|\b{QUANTITY}\s+dollars?\b)"
     rf"|(?P<percentage>\b{QUANTITY}\s*(?:%|percent\b))"
-    rf"|(?P<duration>\b{QUANTITY}\s+(?:business\s+)?(?:hours?|days?|weeks?|months?|years?)\b)"
+    rf"|(?P<duration>\b{QUANTITY}\s+(?:business\s+)?(?:minutes?|hours?|days?|weeks?|months?|years?)\b)"
     rf"|(?P<number>\b{QUANTITY}\b)"
 )
 NEGATION = re.compile(
