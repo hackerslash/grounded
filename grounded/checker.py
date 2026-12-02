@@ -27,7 +27,7 @@ CLAUSE_BREAK = re.compile(r";\s*|,\s+and\s+|,?\s+but\s+", re.IGNORECASE)
 WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)?")
 
 GREETING = re.compile(
-    r"^(?:hello|hi|hey|good morning|good afternoon|good evening|"
+    r"^(?:hello|hi(?: there)?|hey(?: there)?|good news|good morning|good afternoon|good evening|"
     r"(?:thanks|thank you) for (?:reaching out|contacting us))"
     r"(?:[.!?]+$|,\s*|$)",
     re.IGNORECASE,

@@ -177,6 +177,15 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(result["overall"], "MIXED")
         self.assertEqual(split_claims("Our tracking email says hello!"), ["Our tracking email says hello!"])
 
+    def test_ignore_pleasantries_before_supported_claims(self):
+        examples = (
+            ("Hi there, ", "refunds are issued to the original payment method within 5-7 business days after we receive the item."),
+            ("Good news! ", "Items can be returned within 30 days of delivery."),
+        )
+        for prefix, claim in examples:
+            with self.subTest(prefix=prefix):
+                self.assertEqual(check(POLICY, prefix + claim), check(POLICY, claim))
+
     def test_cli_json(self):
         for case_id, expected_status in (("supported", 0), ("in_between", 1)):
             with self.subTest(id=case_id), tempfile.TemporaryDirectory() as directory:
