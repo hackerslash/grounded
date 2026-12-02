@@ -1,0 +1,100 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from grounded import check
+from grounded.checker import extract_facts, has_negation, split_claims
+
+ROOT = Path(__file__).resolve().parent.parent
+POLICY_PATH = ROOT / "cases" / "policy.txt"
+POLICY = POLICY_PATH.read_text(encoding="utf-8")
+CASES = json.loads((ROOT / "cases" / "cases.json").read_text(encoding="utf-8"))
+
+
+class CheckerTests(unittest.TestCase):
+    def test_labelled_cases(self):
+        for case in CASES:
+            with self.subTest(id=case["id"]):
+                result = check(POLICY, case["answer"], case.get("required_facts"))
+                actual = [claim["verdict"] for claim in result["claims"]]
+                expected = case["expected_claims"]
+                details = "\n".join(
+                    f"{claim['claim']} | expected {expected[index] if index < len(expected) else 'no claim'}, "
+                    f"got {claim['verdict']} ({claim['coverage']:.2f}) | "
+                    f"{claim['reason']} | Evidence: {claim['evidence']}"
+                    for index, claim in enumerate(result["claims"])
+                )
+                diagnostics = f"{case['answer']}\n{details}"
+                self.assertEqual(actual, expected, diagnostics)
+                self.assertEqual(result["overall"], case["expected_overall"], diagnostics)
+                self.assertEqual(result["missing"], case.get("expected_missing", []), diagnostics)
+
+    def test_split_claims(self):
+        self.assertEqual(
+            split_claims("Customers pay return shipping, and refunds use the original payment method."),
+            ["Customers pay return shipping", "refunds use the original payment method."],
+        )
+        self.assertEqual(
+            split_claims("A is true, and B is also true."),
+            ["A is true, and B is also true."],
+        )
+        self.assertEqual(
+            split_claims("Return it unused and unopened."),
+            ["Return it unused and unopened."],
+        )
+
+    def test_extract_facts(self):
+        self.assertEqual(
+            extract_facts("Within 30 days, pay $50 and wait 5-7 business days."),
+            {"duration": {"30 days", "5-7 business days"}, "money": {"$50"}},
+        )
+        self.assertEqual(
+            extract_facts("Fifty is outside the word range. Pay five dollars or a 10 percent fee."),
+            {"money": {"$5"}, "percentage": {"10%"}},
+        )
+
+    def test_has_negation(self):
+        for text in ("cannot be returned", "non-refundable", "It can’t be cancelled.", "final sale"):
+            with self.subTest(text=text):
+                self.assertTrue(has_negation(text))
+        self.assertFalse(has_negation("Use the original payment method."))
+
+    def test_explains_changed_return_window(self):
+        claim = check(POLICY, "You have 60 days from delivery to return an item.")["claims"][0]
+        self.assertIn("60 days", claim["reason"])
+        self.assertIn("30 days", claim["reason"])
+
+    def test_equal_coverage_uses_first_policy_sentence(self):
+        result = check("Returns are free. Returns are available.", "Returns.")
+        self.assertEqual(result["claims"][0]["evidence"], "Returns are free.")
+
+    def test_threshold_uses_unrounded_coverage(self):
+        shared = " ".join(f"term{index}x" for index in range(16))
+        extra = " ".join(f"extra{index}x" for index in range(7))
+        claim = check(shared, f"{shared} {extra}")["claims"][0]
+        self.assertEqual(claim["coverage"], 0.70)
+        self.assertEqual(claim["verdict"], "PARTIAL")
+
+    def test_empty_reference(self):
+        result = check("", "Returns are available.")
+        self.assertEqual(result["overall"], "UNSUPPORTED")
+        self.assertEqual(result["claims"][0]["evidence"], "")
+
+    def test_cli_json(self):
+        for case_id, expected_status in (("supported", 0), ("in_between", 1)):
+            with self.subTest(id=case_id), tempfile.TemporaryDirectory() as directory:
+                case = next(case for case in CASES if case["id"] == case_id)
+                answer_path = Path(directory) / "answer.txt"
+                answer_path.write_text(case["answer"], encoding="utf-8")
+                process = subprocess.run(
+                    [
+                        sys.executable, "-m", "grounded", "--ref", str(POLICY_PATH),
+                        "--answer-file", str(answer_path), "--require", "receipt", "--json",
+                    ],
+                    cwd=ROOT, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(process.returncode, expected_status, process.stderr)
+                self.assertEqual(json.loads(process.stdout), check(POLICY, case["answer"], ["receipt"]))

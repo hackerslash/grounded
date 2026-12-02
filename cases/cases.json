@@ -1,0 +1,257 @@
+[
+  {
+    "id": "supported",
+    "description": "Return window and proof of purchase",
+    "answer": "You can return items within 30 days of delivery. You'll need your original receipt or order number.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": [
+      "SUPPORTED",
+      "SUPPORTED"
+    ]
+  },
+  {
+    "id": "unsupported",
+    "description": "Promises a label and store credit",
+    "answer": "We'll email you a free prepaid return label. Our team will also give you store credit as a goodwill gesture.",
+    "expected_overall": "UNSUPPORTED",
+    "expected_claims": [
+      "UNSUPPORTED",
+      "UNSUPPORTED"
+    ]
+  },
+  {
+    "id": "in_between",
+    "description": "Correct refund timing and inaccurate shipping promise",
+    "answer": "Refunds go back to your original payment method within 5-7 business days. We also cover the return shipping cost for you.",
+    "expected_overall": "MIXED",
+    "expected_claims": [
+      "SUPPORTED",
+      "PARTIAL"
+    ]
+  },
+  {
+    "id": "contradicts",
+    "description": "Wrong return window",
+    "answer": "You have 60 days from delivery to return an item.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "contradicts_negation",
+    "description": "Promises returns on final-sale items",
+    "answer": "Sale items can be returned for a full refund.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "off_topic",
+    "description": "Invented store hours",
+    "answer": "Our flagship store opens at 9am on weekdays.",
+    "expected_overall": "UNSUPPORTED",
+    "expected_claims": [
+      "UNSUPPORTED"
+    ]
+  },
+  {
+    "id": "missing_facts",
+    "description": "Omits return window and proof",
+    "answer": "Sure, you can return it, just send it back to us.",
+    "expected_overall": "UNSUPPORTED",
+    "expected_claims": [
+      "UNSUPPORTED"
+    ],
+    "required_facts": [
+      "30 days",
+      "receipt"
+    ],
+    "expected_missing": [
+      "30 days",
+      "receipt"
+    ]
+  },
+  {
+    "id": "standard_delivery",
+    "description": "Accurate standard delivery range",
+    "answer": "Standard delivery takes 3-5 business days after dispatch.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": [
+      "SUPPORTED"
+    ]
+  },
+  {
+    "id": "express_delivery",
+    "description": "Wrong express delivery range",
+    "answer": "Express delivery takes 4-6 business days after dispatch.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "standard_shipping_fee",
+    "description": "Equivalent currency notation",
+    "answer": "Standard shipping costs eight dollars for orders below $75.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": [
+      "SUPPORTED"
+    ]
+  },
+  {
+    "id": "express_shipping_fee",
+    "description": "Wrong express shipping fee",
+    "answer": "Express shipping costs $25 per order.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "missing_parcel_window",
+    "description": "Wrong reporting deadline",
+    "answer": "Customers must report a missing parcel within 21 days of the estimated delivery date.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "cancel_window",
+    "description": "Equivalent number word",
+    "answer": "Customers can cancel an order within two hours of placing it.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": [
+      "SUPPORTED"
+    ]
+  },
+  {
+    "id": "cancel_shipped",
+    "description": "Reverses the shipping cutoff",
+    "answer": "Orders can be cancelled once they have shipped.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "address_change",
+    "description": "Correct details for an address change",
+    "answer": "Changes to the delivery address require the order number and billing postcode.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": [
+      "SUPPORTED"
+    ]
+  },
+  {
+    "id": "damage_report",
+    "description": "Two requirements in one sentence",
+    "answer": "Damage reports must include photos of the packaging and the affected item.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": [
+      "SUPPORTED"
+    ]
+  },
+  {
+    "id": "warranty_length",
+    "description": "Wrong manufacturing warranty duration",
+    "answer": "Manufacturing defects are covered for 24 months from the purchase date.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "discount",
+    "description": "Equivalent percentage notation",
+    "answer": "The welcome promotion gives new customers a 10 percent discount on eligible items.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": [
+      "SUPPORTED"
+    ]
+  },
+  {
+    "id": "discount_error",
+    "description": "Wrong welcome discount",
+    "answer": "The welcome promotion gives new customers a 15% discount on eligible items.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "cash_redemption",
+    "description": "Reverses cash redemption restriction",
+    "answer": "Promotional codes can be redeemed for cash.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "password_reset",
+    "description": "Correct password reset expiry",
+    "answer": "Password reset links expire after 30 minutes.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": [
+      "SUPPORTED"
+    ]
+  },
+  {
+    "id": "password_reset_error",
+    "description": "Wrong password reset expiry",
+    "answer": "Password reset links expire after 45 minutes.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "support_response",
+    "description": "Correct reply time with an invented hotline",
+    "answer": "Support replies within 2 business days. Call our toll-free hotline anytime.",
+    "expected_overall": "MIXED",
+    "expected_claims": [
+      "SUPPORTED",
+      "UNSUPPORTED"
+    ]
+  },
+  {
+    "id": "support_response_and_wrong_discount",
+    "description": "Contradiction takes overall precedence",
+    "answer": "Support replies within 2 business days. The welcome promotion gives new customers a 15% discount on eligible items.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": [
+      "SUPPORTED",
+      "CONTRADICTED"
+    ]
+  },
+  {
+    "id": "unverified_signature_fee",
+    "description": "Adds a fee that is absent from the policy",
+    "answer": "The carrier may require a signature for deliveries containing high-value items and charge a $12 fee.",
+    "expected_overall": "UNSUPPORTED",
+    "expected_claims": [
+      "PARTIAL"
+    ]
+  },
+  {
+    "id": "compound_answer",
+    "description": "Two supported clauses joined with a semicolon",
+    "answer": "Password reset links expire after 30 minutes; support replies within 2 business days.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": [
+      "SUPPORTED",
+      "SUPPORTED"
+    ]
+  },
+  {
+    "id": "empty_answer",
+    "description": "Blank answer has no claims",
+    "answer": " ",
+    "expected_overall": "UNSUPPORTED",
+    "expected_claims": []
+  }
+]
