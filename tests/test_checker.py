@@ -98,3 +98,28 @@ class CheckerTests(unittest.TestCase):
                 )
                 self.assertEqual(process.returncode, expected_status, process.stderr)
                 self.assertEqual(json.loads(process.stdout), check(POLICY, case["answer"], ["receipt"]))
+
+    @unittest.expectedFailure
+    def test_paraphrased_return_window(self):
+        # Word overlap misses the paraphrase, and a month does not map to 30 days.
+        result = check(POLICY, "You have a month to send it back.")
+        self.assertEqual(result["claims"][0]["verdict"], "SUPPORTED")
+
+    @unittest.expectedFailure
+    def test_negated_synonym(self):
+        # "Discounted" and "sale" have different tokens, leaving too little overlap.
+        result = check(POLICY, "Discounted items are refundable.")
+        self.assertEqual(result["claims"][0]["verdict"], "CONTRADICTED")
+
+    @unittest.expectedFailure
+    def test_support_across_two_sentences(self):
+        # Each policy sentence supports one condition, but the checker picks one.
+        reference = "Returned items must be unused. Include the original packaging."
+        result = check(reference, "Returned items must be unused and must include their original packaging.")
+        self.assertEqual(result["claims"][0]["verdict"], "SUPPORTED")
+
+    @unittest.expectedFailure
+    def test_shipping_payer_reversal(self):
+        # Overlap identifies the topic. The checker cannot tell which party pays.
+        result = check(POLICY, "We also cover the return shipping cost for you.")
+        self.assertEqual(result["claims"][0]["verdict"], "CONTRADICTED")
