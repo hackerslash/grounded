@@ -1,6 +1,7 @@
 """Split the answer into claims and the reference into evidence sentences.
 Normalize words and score each sentence by how much of the claim it covers.
 Use the strongest sentence for each claim, breaking ties by reference order.
+Compare extracted facts and negation before applying coverage thresholds.
 Keep the original wording available for evidence and explanations.
 """
 
@@ -74,3 +75,115 @@ def best_evidence(claim_tokens, reference_sentences):
         for sentence, sentence_tokens in reference_sentences
     )
     return max(candidates, key=lambda candidate: candidate[1], default=("", 0.0))
+
+
+NUMBER_WORDS = {
+    word: str(value)
+    for value, word in enumerate(
+        "one two three four five six seven eight nine ten eleven twelve".split(), 1
+    )
+}
+NUMBER_WORD = re.compile(r"\b(?:" + "|".join(NUMBER_WORDS) + r")\b")
+AMOUNT = r"\d+(?:,\d{3})*(?:\.\d+)?"
+QUANTITY = rf"{AMOUNT}(?:\s*[-–]\s*{AMOUNT})?"
+FACT = re.compile(
+    rf"(?P<money>\$\s*{QUANTITY}(?!\w)|\b{QUANTITY}\s+dollars?\b)"
+    rf"|(?P<percentage>\b{QUANTITY}\s*(?:%|percent\b))"
+    rf"|(?P<duration>\b{QUANTITY}\s+(?:business\s+)?(?:hours?|days?|weeks?|months?|years?)\b)"
+    rf"|(?P<number>\b{QUANTITY}\b)"
+)
+NEGATION = re.compile(
+    r"\b(?:not|no|never|cannot|can't|won't|isn't|aren't|don't|doesn't|final\s+sale)\b|\bnon-"
+)
+
+
+def extract_facts(text):
+    text = NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match[0]], text.lower())
+    facts = {}
+    for match in FACT.finditer(text):
+        kind = match.lastgroup
+        value = re.sub(r"\s*[-–]\s*", "-", " ".join(match[0].split())).replace(",", "")
+        if kind == "money":
+            value = "$" + re.sub(r"\$|\s+dollars?$", "", value).strip()
+        if kind == "percentage":
+            value = re.sub(r"\s*(?:percent|%)$", "%", value)
+        if kind == "duration":
+            amount, unit = value.split(" ", 1)
+            value = f"{amount} {unit.rstrip('s')}s"
+        facts.setdefault(kind, set()).add(value)
+    return facts
+
+
+def has_negation(text):
+    return bool(NEGATION.search(text.lower().replace("’", "'")))
+
+
+def judge_claim(claim, reference_sentences):
+    claim_tokens = tokens(claim)
+    evidence, score = best_evidence(claim_tokens, reference_sentences)
+    claim_facts = extract_facts(claim)
+    evidence_facts = extract_facts(evidence)
+    missing_facts = [
+        (kind, value)
+        for kind in sorted(claim_facts)
+        for value in sorted(claim_facts[kind] - evidence_facts.get(kind, set()))
+    ]
+    conflict = next(
+        ((value, sorted(evidence_facts[kind])) for kind, value in missing_facts if kind in evidence_facts),
+        None,
+    )
+    negation_differs = has_negation(claim) != has_negation(evidence)
+    missing_words = ", ".join(sorted(claim_tokens - tokens(evidence)))
+
+    if score >= CONTRADICT_MIN and conflict:
+        value, alternatives = conflict
+        verdict = "CONTRADICTED"
+        reason = f"The claim says {value}, while the policy gives {' or '.join(alternatives)}."
+    elif score >= CONTRADICT_MIN and negation_differs:
+        verdict = "CONTRADICTED"
+        reason = "Only one of the claim and the evidence contains a negation cue."
+    elif score >= SUPPORT_MIN and not missing_facts:
+        verdict = "SUPPORTED"
+        reason = "The evidence covers most claim terms and includes every extracted fact."
+    elif score >= PARTIAL_MIN:
+        verdict = "PARTIAL"
+        if missing_facts:
+            values = ", ".join(value for _, value in missing_facts)
+            reason = f"The best evidence lacks these claim facts: {values}."
+        else:
+            reason = f"The best evidence misses these claim terms: {missing_words}."
+    else:
+        verdict = "UNSUPPORTED"
+        reason = (
+            f"The best evidence misses these claim terms: {missing_words}."
+            if missing_words and evidence else "There is too little text to match the claim to evidence."
+        )
+
+    return {
+        "claim": claim,
+        "verdict": verdict,
+        "coverage": round(score, 2),
+        "evidence": evidence,
+        "reason": reason,
+    }
+
+
+def find_missing(answer, required_facts):
+    answer_tokens = tokens(answer)
+    return [phrase for phrase in required_facts if not tokens(phrase) <= answer_tokens]
+
+
+def check(reference: str, answer: str, required_facts: list[str] | None = None) -> dict:
+    """Report claim verdicts and required phrases missing from the answer."""
+    sentences = [(sentence, tokens(sentence)) for sentence in split_reference(reference)]
+    claims = [judge_claim(claim, sentences) for claim in split_claims(answer)]
+    verdicts = {claim["verdict"] for claim in claims}
+    if "CONTRADICTED" in verdicts:
+        overall = "CONTRADICTED"
+    elif verdicts == {"SUPPORTED"}:
+        overall = "SUPPORTED"
+    elif "SUPPORTED" in verdicts:
+        overall = "MIXED"
+    else:
+        overall = "UNSUPPORTED"
+    return {"overall": overall, "claims": claims, "missing": find_missing(answer, required_facts or [])}
