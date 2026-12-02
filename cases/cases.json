@@ -232,7 +232,7 @@
     "id": "unverified_signature_fee",
     "description": "Adds a fee that is absent from the policy",
     "answer": "The carrier may require a signature for deliveries containing high-value items and charge a $12 fee.",
-    "expected_overall": "UNSUPPORTED",
+    "expected_overall": "PARTIAL",
     "expected_claims": [
       "PARTIAL"
     ]

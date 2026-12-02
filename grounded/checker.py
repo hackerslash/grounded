@@ -25,6 +25,12 @@ COUNTRY_ABBREVIATION = re.compile(r"\bu\.s\.", re.IGNORECASE)
 CLAUSE_BREAK = re.compile(r";\s*|,\s+and\s+|,?\s+but\s+", re.IGNORECASE)
 WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)?")
 
+GREETING = re.compile(
+    r"(?:hello|hi|hey|good morning|good afternoon|good evening|"
+    r"(?:thanks|thank you) for (?:reaching out|contacting us))"
+    r"(?:[.!?]+$|,\s*|$)",
+    re.IGNORECASE,
+)
 FREE_SHIPPING = re.compile(
     r"\b(?:(?P<service>standard|express) shipping is free"
     r"|free (?P<offer>standard|express) shipping)\b",
@@ -66,6 +72,7 @@ def tokens(text):
 def split_claims(answer):
     claims = []
     for sentence in SENTENCE_BREAK.split(answer.strip()):
+        sentence = GREETING.sub("", sentence.strip(), count=1).strip()
         start = 0
         for joiner in CLAUSE_BREAK.finditer(sentence):
             left = sentence[start:joiner.start()].strip()
@@ -233,6 +240,8 @@ def check(reference: str, answer: str, required_facts: list[str] | None = None) 
         overall = "SUPPORTED"
     elif "SUPPORTED" in verdicts:
         overall = "MIXED"
+    elif "PARTIAL" in verdicts:
+        overall = "PARTIAL"
     else:
         overall = "UNSUPPORTED"
     return {"overall": overall, "claims": claims, "missing": find_missing(answer, required_facts or [])}

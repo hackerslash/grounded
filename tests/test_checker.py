@@ -123,6 +123,21 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(result["overall"], "UNSUPPORTED")
         self.assertEqual(result["claims"][0]["evidence"], "")
 
+    def test_partial_overall_without_a_fully_supported_claim(self):
+        result = check(POLICY, "Weekend deliveries are available everywhere. Our mascot is a dragon.")
+        self.assertEqual([claim["verdict"] for claim in result["claims"]], ["PARTIAL", "UNSUPPORTED"])
+        self.assertEqual(result["overall"], "PARTIAL")
+
+    def test_ignore_greetings_but_keep_policy_claims(self):
+        self.assertEqual(check(POLICY, "Hello! Thanks for reaching out.")["claims"], [])
+        answer = "Hi, express shipping costs $18 per order. Hello Kitty backpacks are free."
+        result = check(POLICY, answer)
+        self.assertEqual(
+            [claim["claim"] for claim in result["claims"]],
+            ["express shipping costs $18 per order.", "Hello Kitty backpacks are free."],
+        )
+        self.assertEqual(result["overall"], "MIXED")
+
     def test_cli_json(self):
         for case_id, expected_status in (("supported", 0), ("in_between", 1)):
             with self.subTest(id=case_id), tempfile.TemporaryDirectory() as directory:
