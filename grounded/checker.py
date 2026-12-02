@@ -97,8 +97,22 @@ NEGATION = re.compile(
 )
 
 
+def normalize_numbers(text):
+    return NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match[0]], text.lower())
+
+
+def vocabulary(text):
+    # Quantities are checked as facts, including equivalent spellings.
+    text = re.sub(r"\bgo back to\b", "return to", text.lower())
+    words = tokens(FACT.sub(" ", normalize_numbers(text))) - {"you", "we", "us"}
+    if "need" in words:
+        words.remove("need")
+        words.update(tokens("required"))
+    return words
+
+
 def extract_facts(text):
-    text = NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match[0]], text.lower())
+    text = normalize_numbers(text)
     facts = {}
     for match in FACT.finditer(text):
         kind = match.lastgroup
@@ -118,7 +132,7 @@ def has_negation(text):
     return bool(NEGATION.search(text.lower().replace("’", "'")))
 
 
-def judge_claim(claim, reference_sentences):
+def judge_claim(claim, reference_sentences, policy_vocabulary):
     claim_tokens = tokens(claim)
     evidence, score = best_evidence(claim_tokens, reference_sentences)
     claim_facts = extract_facts(claim)
@@ -134,6 +148,7 @@ def judge_claim(claim, reference_sentences):
     )
     negation_differs = has_negation(claim) != has_negation(evidence)
     missing_words = ", ".join(sorted(claim_tokens - tokens(evidence)))
+    novel_words = ", ".join(sorted(vocabulary(claim) - policy_vocabulary))
 
     if score >= CONTRADICT_MIN and conflict:
         value, alternatives = conflict
@@ -142,6 +157,9 @@ def judge_claim(claim, reference_sentences):
     elif score >= CONTRADICT_MIN and negation_differs:
         verdict = "CONTRADICTED"
         reason = "Only one of the claim and the evidence contains a negation cue."
+    elif score >= PARTIAL_MIN and novel_words:
+        verdict = "PARTIAL"
+        reason = f"The claim adds terms absent from the policy: {novel_words}."
     elif score >= SUPPORT_MIN and not missing_facts:
         verdict = "SUPPORTED"
         reason = "The evidence covers most claim terms and includes every extracted fact."
@@ -176,7 +194,8 @@ def find_missing(answer, required_facts):
 def check(reference: str, answer: str, required_facts: list[str] | None = None) -> dict:
     """Report claim verdicts and required phrases missing from the answer."""
     sentences = [(sentence, tokens(sentence)) for sentence in split_reference(reference)]
-    claims = [judge_claim(claim, sentences) for claim in split_claims(answer)]
+    policy_vocabulary = vocabulary(reference)
+    claims = [judge_claim(claim, sentences, policy_vocabulary) for claim in split_claims(answer)]
     verdicts = {claim["verdict"] for claim in claims}
     if "CONTRADICTED" in verdicts:
         overall = "CONTRADICTED"

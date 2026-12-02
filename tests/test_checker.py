@@ -32,6 +32,18 @@ class CheckerTests(unittest.TestCase):
                 self.assertEqual(result["overall"], case["expected_overall"], diagnostics)
                 self.assertEqual(result["missing"], case.get("expected_missing", []), diagnostics)
 
+    def test_additions_absent_from_policy(self):
+        examples = (
+            ("Items can be returned within 30 days of delivery and refunds are instant.", "instant"),
+            ("Weekend deliveries are available everywhere.", "everywhere"),
+            ("The store accepts credit cards, debit cards and PayPal.", "paypal"),
+        )
+        for answer, term in examples:
+            with self.subTest(term=term):
+                claim, = check(POLICY, answer)["claims"]
+                self.assertEqual(claim["verdict"], "PARTIAL")
+                self.assertIn(term, claim["reason"])
+
     def test_split_claims(self):
         self.assertEqual(
             split_claims("Customers pay return shipping, and refunds use the original payment method."),
