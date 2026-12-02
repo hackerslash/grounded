@@ -30,14 +30,14 @@ Use `--answer-file` to read an answer from a UTF-8 file. The CLI exits with stat
 
 1. Split the answer into claims, skip common greetings, and preserve abbreviations such as `e.g.`, `i.e.`, and `U.S.`. Split the policy into sentences and bullet lines.
 2. Lowercase and tokenize both texts, drop common words, and apply light suffix stemming.
-3. For each claim, find the policy sentence that covers the highest fraction of its unique tokens. Break ties by policy order.
-4. Extract numbers, monetary amounts, percentages, durations, and negation cues from the claim and its evidence.
+3. Score each policy sentence by the fraction of unique claim tokens it covers. Use the highest-scoring sentence for support and break ties by policy order.
+4. Scan the policy sentences for conflicting numbers, prices, percentages, durations, times of day, and negation. For prices and eligibility, compare the matching subject or action with the surrounding condition accounted for.
 5. Apply the rules below in order using unrounded coverage. Any contradiction gives `CONTRADICTED`. All supported claims give `SUPPORTED`, a mix with at least one supported claim gives `MIXED`, and partial claims without a supported claim give `PARTIAL`. All unsupported claims or no claims give `UNSUPPORTED`.
 6. For each required phrase, check whether every normalized token appears somewhere in the answer.
 
 | Verdict | Rule |
 | --- | --- |
-| `CONTRADICTED` | Coverage ≥ 0.50, at least three shared normalized terms, and either a conflicting fact or a negation mismatch. Named standard and express shipping offers normalize “free” to a cost of `$0`. |
+| `CONTRADICTED` | A relevant policy sentence directly conflicts. General matches need coverage ≥ 0.50 and at least three shared terms. Short eligibility claims can match fully on two terms when the subject agrees. A matching price subject lets the checker compare “free” as `$0` against an explicit price. For these narrower checks, the displayed coverage measures the matched subject or eligibility statement. |
 | `SUPPORTED` | Coverage ≥ 0.70, every extracted fact appears in the evidence, negation agrees, and every normalized content term appears somewhere in the policy. |
 | `PARTIAL` | Coverage ≥ 0.40 and one or more support conditions fail. New content terms, such as “instant” or “PayPal,” appear in the reason. Quantities are handled separately by fact extraction. |
 | `UNSUPPORTED` | Coverage < 0.40. |
@@ -78,27 +78,28 @@ The 27 development cases use a 493-word policy covering returns, shipping, order
 
 ## How I checked my work
 
-The suite checks exact claim verdicts and missing phrases for the development cases, plus splitting, fact extraction, negation, evidence ties, rounding, and CLI JSON and exit statuses. It also covers the six issues found by manually trying new answers. Four expected failures capture paraphrases, synonyms, multi-sentence evidence, and a reversal of who pays return shipping.
+The suite checks exact claim verdicts and missing phrases for the development cases, plus splitting, fact extraction, negation, evidence ties, rounding, and CLI JSON and exit statuses. It also covers the manual examples, including three cases where a general policy sentence matches well but a specific restriction or fee contradicts the answer. A separate hotel policy exercises short negation, free pricing, and checkout times. Four expected failures capture paraphrases, synonyms, multi-sentence evidence, and a reversal of who pays return shipping.
 
 In `in_between`, the refund claim is `SUPPORTED`. The shipping claim is `PARTIAL` at 0.50 coverage because the checker recognizes shared words but misses the reversal of who pays. The observed overall verdict is `MIXED`.
 
-The eight held-out answers were labelled against the policy after the checker rules were fixed and before scoring. The scorer reports them separately and compares both case verdicts and claim verdicts.
+The eight held-out answers were labelled against the policy before the first scoring run and kept unchanged for this rerun. The scorer reports them separately and compares both case verdicts and claim verdicts.
 
 | Set | Exact cases | Contradicted precision / recall | Unsupported precision / recall |
 | --- | --- | --- | --- |
-| Development | 27/27 | 11/11 · 11/11 | 5/5 · 5/5 |
-| Held-out | 6/8 | 2/2 · 2/3 | 1/1 · 1/2 |
+| Development | 100% (27/27) | 100% / 100% | 100% / 100% |
+| Held-out | 75% (6/8) | 100% (2/2) / 66.7% (2/3) | 100% (1/1) / 50% (1/2) |
 
 On the held-out cases, the London pickup claim was marked `PARTIAL` from overlap with ordinary order terms. The accidental-damage claim was marked `SUPPORTED` because the checker missed the meaning of “excludes.”
 
 ## Where it gets it wrong
 
-- Paraphrases and synonyms can hide support or contradiction, as with “discounted” versus “sale.”
+- Paraphrases and synonyms can hide support or contradiction, as with “discounted” versus “sale.” The vocabulary check has a few explicit aliases, including “need” for “required” and “go back to” for “return to.”
 - Support split over multiple sentences can be missed because the checker picks one.
 - Number words are limited to one through twelve. “A month” has no numeric match, and “two weeks” is not converted to “14 days.”
 - Fixed thresholds have been exercised on one policy. Familiar words can be rearranged into an invented claim and pass the vocabulary check.
-- The splitter has a short abbreviation list. Splitting an unfamiliar abbreviation can create tiny fragments that overlap strongly with unrelated policy text. A contradiction now requires at least three shared terms.
-- Negation anywhere in the evidence sentence can trigger contradiction, including negation that applies to a different clause.
+- The splitter has a short abbreviation list. Splitting an unfamiliar abbreviation can create tiny fragments that overlap strongly with unrelated policy text. Short fragments without an identifiable subject are less likely to trigger a contradiction.
+- Negation and price comparisons use simple subject and condition matching. They can miss equivalent conditions written differently or misread which clause a restriction applies to. The return check treats a matching subject’s “non-refundable” restriction as conflicting with an offer to return it, which can be too broad for exchange-only returns.
+- The greeting filter recognizes common leading phrases. Unfamiliar pleasantries can still be counted as claims.
 
 ## One thing I'd change
 
