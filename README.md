@@ -93,10 +93,10 @@ On the held-out cases, the London pickup claim was marked `PARTIAL` from overlap
 
 ## Where it gets it wrong
 
-- Paraphrases and synonyms can hide support or contradiction, as with “discounted” versus “sale.” The vocabulary check has a few explicit aliases, including “need” for “required” and “go back to” for “return to.”
+- Paraphrases and synonyms can hide support or contradiction, as with “discounted” versus “sale.” The checker can accept “Discounted items can be returned” based on the general returns rule because it misses the final-sale restriction. The vocabulary check has a few explicit aliases, including “need” for “required” and “go back to” for “return to.”
 - Support split over multiple sentences can be missed because the checker picks one.
 - Number words are limited to one through twelve. “A month” has no numeric match, and “two weeks” is not converted to “14 days.”
-- Fixed thresholds have been exercised on one policy. Familiar words can be rearranged into an invented claim and pass the vocabulary check.
+- The thresholds were exercised on the retail and hotel policies. Familiar words can be rearranged into an invented claim and pass the vocabulary check.
 - The splitter has a short abbreviation list. Splitting an unfamiliar abbreviation can create tiny fragments that overlap strongly with unrelated policy text. Short fragments without an identifiable subject are less likely to trigger a contradiction.
 - Negation and price comparisons use simple subject and condition matching. They can miss equivalent conditions written differently or misread which clause a restriction applies to. The return check treats a matching subject’s “non-refundable” restriction as conflicting with an offer to return it, which can be too broad for exchange-only returns.
 - The greeting filter recognizes common leading phrases. Unfamiliar pleasantries can still be counted as claims.
