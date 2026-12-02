@@ -1,0 +1,50 @@
+[
+  {
+    "id": "pickup_location",
+    "answer": "Orders can be collected from our London showroom.",
+    "expected_overall": "UNSUPPORTED",
+    "expected_claims": ["UNSUPPORTED"]
+  },
+  {
+    "id": "overnight_dispatch",
+    "answer": "Orders ship within 1 business day after payment clears.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": ["CONTRADICTED"]
+  },
+  {
+    "id": "billing_details",
+    "answer": "The billing address must match the address registered with the card issuer.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": ["SUPPORTED"]
+  },
+  {
+    "id": "carrier_and_sms",
+    "answer": "The carrier may require a signature for deliveries containing high-value items. We send SMS notifications before arrival.",
+    "expected_overall": "MIXED",
+    "expected_claims": ["SUPPORTED", "UNSUPPORTED"]
+  },
+  {
+    "id": "gift_card_cash",
+    "answer": "Gift cards are refundable.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": ["CONTRADICTED"]
+  },
+  {
+    "id": "accidental_damage",
+    "answer": "Accidental damage is covered by the warranty.",
+    "expected_overall": "CONTRADICTED",
+    "expected_claims": ["CONTRADICTED"]
+  },
+  {
+    "id": "extra_reset_channel",
+    "answer": "Customers can request an account password reset by email or WhatsApp.",
+    "expected_overall": "PARTIAL",
+    "expected_claims": ["PARTIAL"]
+  },
+  {
+    "id": "gift_card_restriction",
+    "answer": "Hi! Electronic gift cards are delivered by email. Gift cards are non-refundable.",
+    "expected_overall": "SUPPORTED",
+    "expected_claims": ["SUPPORTED", "SUPPORTED"]
+  }
+]
